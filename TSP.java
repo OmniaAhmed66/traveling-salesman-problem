@@ -1,123 +1,206 @@
 import java.util.*;
 
-/** Exact (Held-Karp) and heuristic (Nearest Neighbor + 2-opt) TSP solvers. City 0 is the start. */
 public class TSP {
-    public static double length(double[][] d, int[] tour) {
-        double sum = 0;
-        for (int i = 0; i < tour.length; i++) sum += d[tour[i]][tour[(i + 1) % tour.length]];
-        return sum;
+
+    static double tourLength(double[][] dist, int[] tour) {
+        double total = 0;
+        for (int i = 0; i < tour.length; i++) {
+            int from = tour[i];
+            int to = tour[(i + 1) % tour.length];
+            total += dist[from][to];
+        }
+        return total;
     }
 
-    /** Dynamic programming. Time O(n^2 * 2^n), space O(n * 2^n). Needs n >= 2. */
-    public static int[] heldKarp(double[][] d) {
-        int n = d.length, m = n - 1, full = (1 << m) - 1;
-        double[][] cost = new double[1 << m][m];
-        int[][] parent = new int[1 << m][m];
-        for (double[] row : cost) Arrays.fill(row, Double.MAX_VALUE);
-        for (int j = 0; j < m; j++) { cost[1 << j][j] = d[0][j + 1]; parent[1 << j][j] = -1; }
-        for (int mask = 1; mask <= full; mask++)
-            for (int j = 0; j < m; j++) {
-                if ((mask & (1 << j)) == 0) continue;
-                for (int k = 0; k < m; k++) {
-                    if ((mask & (1 << k)) != 0) continue;
-                    int next = mask | (1 << k);
-                    double c = cost[mask][j] + d[j + 1][k + 1];
-                    if (c < cost[next][k]) { cost[next][k] = c; parent[next][k] = j; }
+    static int[] heldKarp(double[][] dist) {
+        int n = dist.length;
+        int others = n - 1;
+        int full = (1 << others) - 1;
+
+        double[][] cost = new double[1 << others][others];
+        int[][] from = new int[1 << others][others];
+        for (double[] row : cost) {
+            Arrays.fill(row, Double.MAX_VALUE);
+        }
+
+        for (int j = 0; j < others; j++) {
+            cost[1 << j][j] = dist[0][j + 1];
+            from[1 << j][j] = -1;
+        }
+
+        for (int mask = 1; mask <= full; mask++) {
+            for (int last = 0; last < others; last++) {
+                if ((mask & (1 << last)) == 0) continue;
+                for (int next = 0; next < others; next++) {
+                    if ((mask & (1 << next)) != 0) continue;
+                    int newMask = mask | (1 << next);
+                    double newCost = cost[mask][last] + dist[last + 1][next + 1];
+                    if (newCost < cost[newMask][next]) {
+                        cost[newMask][next] = newCost;
+                        from[newMask][next] = last;
+                    }
                 }
             }
+        }
+
         int last = 0;
-        for (int j = 1; j < m; j++)
-            if (cost[full][j] + d[j + 1][0] < cost[full][last] + d[last + 1][0]) last = j;
+        double best = Double.MAX_VALUE;
+        for (int j = 0; j < others; j++) {
+            double total = cost[full][j] + dist[j + 1][0];
+            if (total < best) {
+                best = total;
+                last = j;
+            }
+        }
+
         int[] tour = new int[n];
-        for (int i = n - 1, mask = full; i > 0; i--) {   // walk the parents back
+        int mask = full;
+        for (int i = n - 1; i >= 1; i--) {
             tour[i] = last + 1;
-            int prev = parent[mask][last];
-            mask ^= 1 << last;
-            last = prev;
+            int previous = from[mask][last];
+            mask = mask - (1 << last);
+            last = previous;
         }
         return tour;
     }
 
-    /** Nearest Neighbor O(n^2), then 2-opt O(n^2) per pass. */
-    public static int[] heuristic(double[][] d) {
-        int n = d.length;
-        int[] t = new int[n];
-        boolean[] used = new boolean[n];
-        used[0] = true;
+    static int[] nearestNeighbor(double[][] dist) {
+        int n = dist.length;
+        int[] tour = new int[n];
+        boolean[] visited = new boolean[n];
+        visited[0] = true;
+
         for (int i = 1; i < n; i++) {
-            int best = -1;
-            for (int c = 0; c < n; c++)
-                if (!used[c] && (best < 0 || d[t[i - 1]][c] < d[t[i - 1]][best])) best = c;
-            t[i] = best;
-            used[best] = true;
+            int current = tour[i - 1];
+            int nearest = -1;
+            for (int city = 0; city < n; city++) {
+                if (visited[city]) continue;
+                if (nearest == -1 || dist[current][city] < dist[current][nearest]) {
+                    nearest = city;
+                }
+            }
+            tour[i] = nearest;
+            visited[nearest] = true;
         }
+        return tour;
+    }
+
+    static void twoOpt(double[][] dist, int[] tour) {
+        int n = tour.length;
         boolean improved = true;
+
         while (improved) {
             improved = false;
-            for (int i = 0; i < n - 1; i++)
+            for (int i = 0; i < n - 1; i++) {
                 for (int j = i + 2; j < n; j++) {
-                    int a = t[i], b = t[i + 1], c = t[j], e = t[(j + 1) % n];
-                    if (a != e && d[a][c] + d[b][e] < d[a][b] + d[c][e] - 1e-9) {
-                        for (int l = i + 1, r = j; l < r; l++, r--) { int x = t[l]; t[l] = t[r]; t[r] = x; }
+                    int a = tour[i];
+                    int b = tour[i + 1];
+                    int c = tour[j];
+                    int d = tour[(j + 1) % n];
+                    if (a == d) continue;
+
+                    double oldLength = dist[a][b] + dist[c][d];
+                    double newLength = dist[a][c] + dist[b][d];
+                    if (newLength < oldLength - 0.000001) {
+                        reverse(tour, i + 1, j);
                         improved = true;
                     }
                 }
+            }
         }
-        return t;
     }
 
-    static String name(int c) { return c < 26 ? String.valueOf((char) ('A' + c)) : "C" + (c + 1); }
-
-    static void report(String title, double[][] d, int[] tour, double ms) {
-        StringBuilder path = new StringBuilder();
-        for (int c : tour) path.append(name(c)).append(" -> ");
-        System.out.printf("%s%n  Route : %s%s%n  Length: %.2f%n  Time  : %.3f ms%n%n",
-                title, path, name(tour[0]), length(d, tour), ms);
+    static void reverse(int[] tour, int left, int right) {
+        while (left < right) {
+            int temp = tour[left];
+            tour[left] = tour[right];
+            tour[right] = temp;
+            left++;
+            right--;
+        }
     }
 
-    static void solve(double[][] d) {
-        long t = System.nanoTime();
-        int[] best = d.length <= 16 ? heldKarp(d) : null;
-        double exactMs = (System.nanoTime() - t) / 1e6;
-        t = System.nanoTime();
-        int[] fast = heuristic(d);
-        double fastMs = (System.nanoTime() - t) / 1e6;
-        if (best != null) report("Held-Karp (exact)", d, best, exactMs);
-        else System.out.println("Held-Karp skipped: more than 16 cities.\n");
-        report("Nearest Neighbor + 2-opt (heuristic)", d, fast, fastMs);
+    static double[][] makeDistances(double[][] points) {
+        int n = points.length;
+        double[][] dist = new double[n][n];
+        for (int i = 0; i < n; i++) {
+            for (int j = 0; j < n; j++) {
+                double dx = points[i][0] - points[j][0];
+                double dy = points[i][1] - points[j][1];
+                dist[i][j] = Math.sqrt(dx * dx + dy * dy);
+            }
+        }
+        return dist;
+    }
+
+    static void printResult(String title, double[][] dist, int[] tour, long nanos) {
+        System.out.println(title);
+        System.out.print("  Route : ");
+        for (int city : tour) {
+            System.out.print((city + 1) + " -> ");
+        }
+        System.out.println(tour[0] + 1);
+        System.out.printf("  Length: %.2f%n", tourLength(dist, tour));
+        System.out.printf("  Time  : %.3f ms%n%n", nanos / 1000000.0);
+    }
+
+    static void solve(double[][] dist) {
+        if (dist.length <= 16) {
+            long start = System.nanoTime();
+            int[] best = heldKarp(dist);
+            printResult("Held-Karp (exact)", dist, best, System.nanoTime() - start);
+        } else {
+            System.out.println("Held-Karp skipped: more than 16 cities.\n");
+        }
+
+        long start = System.nanoTime();
+        int[] tour = nearestNeighbor(dist);
+        twoOpt(dist, tour);
+        printResult("Nearest Neighbor + 2-opt (heuristic)", dist, tour, System.nanoTime() - start);
     }
 
     public static void main(String[] args) {
         Scanner in = new Scanner(System.in);
+
         while (true) {
-            System.out.print("1) Solved example (A,B,C,D)  2) Enter cities  3) Random cities  0) Exit: ");
-            String choice = in.next();
-            if (choice.equals("0")) return;
-            if (choice.equals("1")) {
-                solve(new double[][]{{0, 10, 15, 20}, {10, 0, 35, 25}, {15, 35, 0, 30}, {20, 25, 30, 0}});
+            System.out.print("1) Solved example  2) Enter cities  3) Random cities  0) Exit: ");
+            int choice = in.nextInt();
+            if (choice == 0) break;
+
+            if (choice == 1) {
+                double[][] dist = {
+                        {0, 10, 15, 20},
+                        {10, 0, 35, 25},
+                        {15, 35, 0, 30},
+                        {20, 25, 30, 0}
+                };
+                solve(dist);
                 continue;
             }
+
             System.out.print("Number of cities (at least 3): ");
             int n = in.nextInt();
-            if (n < 3) { System.out.println("Need at least 3 cities.\n"); continue; }
-            double[][] p = new double[n][2];
-            Random r = new Random();
+            if (n < 3) {
+                System.out.println("Need at least 3 cities.\n");
+                continue;
+            }
+
+            double[][] points = new double[n][2];
+            Random random = new Random();
             for (int i = 0; i < n; i++) {
-                if (choice.equals("2")) {
-                    System.out.printf("City %d (x y): ", i + 1);
-                    p[i][0] = in.nextDouble();
-                    p[i][1] = in.nextDouble();
+                if (choice == 2) {
+                    System.out.print("City " + (i + 1) + " (x y): ");
+                    points[i][0] = in.nextDouble();
+                    points[i][1] = in.nextDouble();
                 } else {
-                    p[i][0] = r.nextInt(100);
-                    p[i][1] = r.nextInt(100);
-                    System.out.printf("City %d: (%.0f, %.0f)%n", i + 1, p[i][0], p[i][1]);
+                    points[i][0] = random.nextInt(100);
+                    points[i][1] = random.nextInt(100);
+                    System.out.println("City " + (i + 1) + ": (" + (int) points[i][0] + ", " + (int) points[i][1] + ")");
                 }
             }
-            double[][] d = new double[n][n];
-            for (int i = 0; i < n; i++)
-                for (int j = 0; j < n; j++) d[i][j] = Math.hypot(p[i][0] - p[j][0], p[i][1] - p[j][1]);
+
             System.out.println();
-            solve(d);
+            solve(makeDistances(points));
         }
     }
 }
