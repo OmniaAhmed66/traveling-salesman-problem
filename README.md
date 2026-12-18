@@ -3,57 +3,42 @@
 Find the shortest route that visits every city once and returns to the start.
 
 ## Run
-    javac -encoding UTF-8 TSP.java
-    java TSP        # menu: solved example, your own cities, or random cities
-Requires JDK 8 or newer. No other libraries.
+    javac -encoding UTF-8 *.java
+    java Main
+
+Requires JDK 8 or newer. The program prints cities as numbers (1 = A, 2 = B, 3 = C, 4 = D).
 
 ## Algorithms
-- **Held-Karp (dynamic programming):** always optimal. `C(S, j)` is the shortest path that starts at A, visits the set S and ends at j:
-  `C(S, j) = min over i in S-{j} of C(S-{j}, i) + d(i, j)`
-- **Nearest Neighbor + 2-opt (heuristic):** fast, not guaranteed optimal.
+- **Held-Karp (dynamic programming):** always finds the best route.
+- **Nearest Neighbor + 2-opt:** fast, but not always the best route.
 
 ## Solved example
 |   | A | B | C | D |
 |---|---|---|---|---|
-| A | 0 |10 |15 |20 |
-| B |10 | 0 |35 |25 |
-| C |15 |35 | 0 |30 |
-| D |20 |25 |30 | 0 |
+| A | 0 | 10 | 15 | 20 |
+| B | 10 | 0 | 35 | 25 |
+| C | 15 | 35 | 0 | 30 |
+| D | 20 | 25 | 30 | 0 |
 
-**Step 1, one city:** C({B},B)=10, C({C},C)=15, C({D},D)=20
+Start at A. For each set of visited cities and last city, keep the shortest cost so far.
 
-**Step 2, two cities:**
+- **1 city:** B = 10, C = 15, D = 20
+- **2 cities:**
+  - {B,C}: end C = 10+35 = 45, end B = 15+35 = 50
+  - {B,D}: end D = 10+25 = 35, end B = 20+25 = 45
+  - {C,D}: end D = 15+30 = 45, end C = 20+30 = 50
+- **3 cities {B,C,D}:**
+  - end B = min(50+35, 45+25) = 70
+  - end C = min(45+35, 35+30) = 65
+  - end D = min(50+25, 45+30) = 75
+- **Return to A:** min(70+10, 65+15, 75+20) = **80**
 
-| Set | End | Calculation | Cost |
-|---|---|---|---|
-| {B,C} | C | 10+35 | 45 |
-| {B,C} | B | 15+35 | 50 |
-| {B,D} | D | 10+25 | 35 |
-| {B,D} | B | 20+25 | 45 |
-| {C,D} | D | 15+30 | 45 |
-| {C,D} | C | 20+30 | 50 |
-
-**Step 3, set {B,C,D}:**
-- End B: min(50+35, 45+25) = 70 (from D)
-- End C: min(45+35, 35+30) = 65 (from D)
-- End D: min(50+25, 45+30) = 75 (from C)
-
-**Step 4, return to A:** min(70+10, 65+15, 75+20) = **80**
-
-**Step 5, backtrack:** ending at B gives A → C → D → B → A = 15+30+25+10 = **80**.
-The same cycle reversed, A → B → D → C → A, is equally optimal.
-
-**Heuristic on the same data:** A → B (10) → D (25) → C (30) → A (15) = 80. 2-opt finds no improvement.
+Best route: A → B → D → C → A = 10+25+30+15 = **80**
 
 ## Complexity (n = number of cities)
-| Part | Time | Space |
+| Algorithm | Time | Space |
 |---|---|---|
-| Distance matrix | O(n²) | O(n²) |
 | Held-Karp | O(n²·2ⁿ) | O(n·2ⁿ) |
-| Nearest Neighbor | O(n²) | O(n) extra |
-| 2-opt | O(n²) per pass, O(p·n²) for p passes | O(n) extra |
+| Nearest Neighbor + 2-opt | O(n²) per pass | O(n²) |
 
-**Why O(n²·2ⁿ)?** There are 2ⁿ⁻¹ subsets, up to n end cities for each, and up to n next cities to try from each state.
-The table stores one value per (subset, end city), hence O(n·2ⁿ) space.
-
-Brute force would be O(n!). The program limits exact solving to 16 cities because time and memory grow exponentially.
+Held-Karp checks 2ⁿ subsets, with n end cities and n next cities each, so time is O(n²·2ⁿ). It stores one value per subset and end city, so space is O(n·2ⁿ). That's why the program only runs it for 16 cities or fewer. Brute force would be O(n!).
