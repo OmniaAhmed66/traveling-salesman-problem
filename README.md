@@ -2,11 +2,6 @@
 
 Find the shortest route that visits every city once and returns to the start.
 
-## Run
-    javac -encoding UTF-8 *.java
-    java Main
-
-Requires JDK 8 or newer. The program prints cities as numbers (1 = A, 2 = B, 3 = C, 4 = D).
 
 ## Algorithms
 - **Held-Karp (dynamic programming):** always finds the best route.
